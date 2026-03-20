@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETL: Traditional vs Metadata-Driven</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Arial, sans-serif; background: #0a1520; color: #e0e0e0; min-height: 100vh; }
+
+/* ── LAYOUT ── */
+.page-title { text-align: center; padding: 24px 0 4px; font-size: 18px; color: #7ec8e3; letter-spacing: .04em; }
+.page-sub   { text-align: center; font-size: 12px; color: #445566; margin-bottom: 0; }
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  min-height: calc(100vh - 70px);
+}
+
+/* panels */
+.panel { padding: 28px 32px 32px; display: flex; flex-direction: column; align-items: center; }
+.panel-title {
+  font-size: 13px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; margin-bottom: 6px;
+}
+.panel-sub { font-size: 11px; margin-bottom: 24px; }
+
+/* divider */
+.divider { background: #1a3a4a; }
+
+/* ══════════════════════════════
+   TRADITIONAL SIDE
+══════════════════════════════ */
+.trad-pipe-group {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 0; position: relative;
+}
+
+/* node boxes – reused on both sides */
+.t-node {
+  width: 160px; height: 76px; border-radius: 10px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px;
+  position: relative; z-index: 2;
+}
+.t-node-title { font-size: 13px; font-weight: 700; }
+.t-node-sub   { font-size: 10px; opacity: .6; }
+
+.t-source { background: #101e2e; border: 1.5px solid #2a4a6a; }
+.t-bronze { background: #1e1208; border: 1.5px solid #7a4a18; }
+.t-silver { background: #13131e; border: 1.5px solid #4444aa; }
+.t-gold   { background: #1a1600; border: 1.5px solid #887a00; }
+
+/* fixed pipe connector between nodes */
+.t-conn {
+  width: 160px; height: 52px; position: relative;
+  cursor: default; z-index: 1;
+}
+.t-conn svg { display: block; }
+
+/* tooltip on hover */
+.t-conn .tip {
+  display: none;
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  background: #2a0a0a; border: 1px solid #ff4444;
+  color: #ff8888; font-size: 10px; border-radius: 6px;
+  padding: 4px 10px; white-space: nowrap; z-index: 10;
+  pointer-events: none;
+}
+.t-conn:hover .tip { display: block; }
+.t-conn:hover .t-pipe-fill { opacity: .35; }
+
+/* pipe fill animation — always on for traditional */
+.t-pipe-fill {
+  position: absolute;
+  transition: opacity .3s;
+}
+
+/* warning badge */
+.warn-badge {
+  margin-top: 16px;
+  background: #1a0808; border: 1px solid #5a1a1a;
+  border-radius: 8px; padding: 10px 16px;
+  font-size: 11px; color: #cc6666; line-height: 1.7;
+  text-align: center; max-width: 260px;
+}
+.warn-badge strong { color: #ff8888; display: block; margin-bottom: 3px; }
+
+/* ══════════════════════════════
+   METADATA SIDE  (unchanged)
+══════════════════════════════ */
+.framework-area { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 200px; flex-shrink: 0; }
+.framework-label { font-size: 11px; color: #7ec8e3; text-transform: uppercase; letter-spacing: .08em; }
+
+.pipe {
+  width: 110px; height: 220px; position: relative;
+  cursor: grab; user-select: none;
+  filter: drop-shadow(0 0 14px #1a8fa8aa);
+  transition: filter .2s, transform .15s;
+}
+.pipe:hover:not(.used) { transform: scale(1.04); filter: drop-shadow(0 0 22px #0affff99); }
+.pipe:active { cursor: grabbing; }
+.pipe.used { opacity: .3; cursor: not-allowed; filter: none; transform: none; }
+
+.pipe-water {
+  position: absolute; left: 26px; top: 16px;
+  width: 58px; height: 188px; border-radius: 4px;
+  background: linear-gradient(180deg, #00ccff 0%, #0066aa 100%);
+  overflow: hidden; opacity: 0; transition: opacity .4s;
+}
+.pipe-water.active { opacity: 1; }
+.pipe-water::before {
+  content: ''; position: absolute; left: -8px; top: -20px;
+  width: 80px; height: 30px; background: rgba(255,255,255,.3);
+  border-radius: 50%; animation: bub 1.2s linear infinite;
+}
+.pipe-water::after {
+  content: ''; position: absolute; left: 2px; top: -30px;
+  width: 50px; height: 20px; background: rgba(255,255,255,.2);
+  border-radius: 50%; animation: bub 1.8s linear infinite .4s;
+}
+@keyframes bub { to { top: 220px; } }
+
+.pipe-info {
+  background: #0f2233; border: 1px solid #1a4a5a;
+  border-radius: 10px; padding: 12px 14px;
+  font-size: 11px; color: #7ec8e3; line-height: 1.8;
+  width: 200px; text-align: center;
+}
+.pipe-info strong { color: #fff; display: block; margin-bottom: 4px; font-size: 13px; }
+
+.meta-scene { display: flex; gap: 28px; align-items: center; }
+
+.layers { display: flex; flex-direction: column; gap: 20px; }
+.layer  { display: flex; align-items: center; }
+
+.node {
+  width: 130px; height: 82px; border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 4px;
+  transition: box-shadow .4s, border-color .4s;
+}
+.node-title { font-size: 13px; font-weight: 700; }
+.node-sub   { font-size: 10px; opacity: .6; }
+
+.node-source { background: #101e2e; border: 1.5px solid #2a4a6a; }
+.node-bronze { background: #1e1208; border: 1.5px solid #7a4a18; }
+.node-silver { background: #13131e; border: 1.5px solid #4444aa; }
+.node-gold   { background: #1a1600; border: 1.5px solid #887a00; }
+
+.node.lit-bronze { box-shadow: 0 0 24px #cd853faa; border-color: #cd853f; }
+.node.lit-silver { box-shadow: 0 0 24px #8888ffaa; border-color: #8888ff; }
+.node.lit-gold   { box-shadow: 0 0 28px #ffd700cc; border-color: #ffd700; }
+
+.slot {
+  width: 130px; height: 82px;
+  border: 2px dashed #1e3e4e; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: #1e4e5e;
+  transition: border-color .2s, background .2s;
+  position: relative; overflow: hidden; flex-shrink: 0;
+}
+.slot.hover  { border-color: #0af; background: rgba(0,170,255,.07); color: #0af; }
+.slot.filled { border-style: solid; border-color: #1a8fa8; background: #060e16; }
+.slot.filled .slot-hint { display: none; }
+
+.slot-inner { display: none; width: 100%; height: 100%; position: absolute; inset: 0; align-items: center; justify-content: center; }
+.slot.filled .slot-inner { display: flex; }
+
+.flow { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; opacity: 0; transition: opacity .5s; }
+.slot.filled .flow { opacity: 1; }
+.stream {
+  position: absolute; top: 50%; left: -70px;
+  width: 70px; height: 9px; border-radius: 5px;
+  transform: translateY(-50%); animation: flowR .9s linear infinite;
+}
+.stream:nth-child(2) { animation-delay:.3s; top:calc(50% - 8px); height:5px; opacity:.55; }
+.stream:nth-child(3) { animation-delay:.6s; top:calc(50% + 6px); height:5px; opacity:.55; }
+@keyframes flowR { to { left: calc(100% + 20px); } }
+
+.meta-tag {
+  position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
+  font-size: 9px; color: #0af; opacity: 0; white-space: nowrap;
+  transition: opacity .3s .5s; pointer-events: none;
+}
+.slot.filled .meta-tag { opacity: 1; }
+
+/* monitor */
+.monitor-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; flex-shrink: 0; }
+.monitor-label-sm { font-size: 10px; color: #445566; text-transform: uppercase; letter-spacing: .06em; }
+
+.monitor {
+  width: 190px; background: #0d1a24;
+  border: 2px solid #1a3a4a; border-radius: 10px;
+  overflow: hidden; transition: border-color .4s, box-shadow .4s;
+}
+.monitor.lit { border-color: #0af; box-shadow: 0 0 28px #0affff55; }
+
+.monitor-bar {
+  background: #111e2a; padding: 6px 10px;
+  display: flex; align-items: center; gap: 5px;
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; }
+.dot-r{background:#ff5f57} .dot-y{background:#febc2e} .dot-g{background:#28c840}
+.monitor-title-sm { font-size: 9px; color: #446; margin-left: 3px; }
+
+.monitor-body { padding: 8px; display: flex; flex-direction: column; gap: 7px; }
+
+.kpi-row { display: flex; gap: 5px; }
+.kpi {
+  flex: 1; background: #111e2a; border-radius: 5px; padding: 5px 6px;
+  text-align: center; border: 1px solid #1a3a4a;
+  transition: border-color .4s, background .4s;
+}
+.monitor.lit .kpi { border-color: #1a5a6a; background: #0a1a22; }
+.kpi-val { font-size: 12px; font-weight: 700; color: #1a3a4a; transition: color .5s; }
+.monitor.lit .kpi-val { color: #0af; }
+.kpi-label { font-size: 7px; color: #334455; }
+
+.chart-title-sm { font-size: 8px; color: #445566; margin-bottom: 2px; }
+.bars { display: flex; gap: 3px; align-items: flex-end; height: 40px; }
+.bar-item { flex: 1; border-radius: 2px 2px 0 0; background: #1a3a4a; position: relative; overflow: hidden; }
+.bar-fill { position: absolute; bottom: 0; left: 0; right: 0; border-radius: 2px 2px 0 0; height: 0; transition: height 1s ease; }
+.monitor.lit .bar-fill.b1 { height:70%; background:linear-gradient(180deg,#0af,#006699); animation:barP 2s ease-in-out infinite; }
+.monitor.lit .bar-fill.b2 { height:45%; background:linear-gradient(180deg,#ffd700,#886600); animation:barP 2s ease-in-out infinite .3s; }
+.monitor.lit .bar-fill.b3 { height:85%; background:linear-gradient(180deg,#0af,#006699); animation:barP 2s ease-in-out infinite .6s; }
+.monitor.lit .bar-fill.b4 { height:55%; background:linear-gradient(180deg,#ffd700,#886600); animation:barP 2s ease-in-out infinite .9s; }
+.monitor.lit .bar-fill.b5 { height:65%; background:linear-gradient(180deg,#0af,#006699); animation:barP 2s ease-in-out infinite 1.2s; }
+@keyframes barP { 0%,100%{opacity:1} 50%{opacity:.65} }
+
+.line-svg { width: 100%; height: 30px; }
+.line-path { fill: none; stroke: #1a3a4a; stroke-width: 1.5; }
+.line-area { fill: #0af0; transition: fill .6s .4s; }
+.monitor.lit .line-path { stroke: #0af; }
+.monitor.lit .line-area { fill: #0af2; }
+
+.stand      { width: 50px; height: 8px;  background: #1a3a4a; border-radius: 2px; margin-top: -2px; }
+.stand-base { width: 80px; height: 5px;  background: #1a3a4a; border-radius: 3px; }
+
+/* arrow to monitor */
+.arr-to-monitor {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ghost */
+#ghost { position: fixed; pointer-events: none; z-index: 9999; display: none; }
+
+/* bottom bar */
+.bottom-bar {
+  display: flex; justify-content: center; gap: 16px;
+  padding: 12px 0 28px; flex-wrap: wrap;
+}
+.reset-btn {
+  padding: 8px 24px; border-radius: 20px;
+  background: transparent; border: 1px solid #1a3a4a;
+  color: #7ec8e3; font-size: 12px; cursor: pointer;
+  transition: background .2s, border-color .2s;
+}
+.reset-btn:hover { background: #0f2233; border-color: #0af; }
+</style>
+</head>
+<body>
+
+<div class="page-title">Traditional vs Metadata-Driven ETL</div>
+<div class="page-sub" style="margin-bottom:0; padding-bottom:0"></div>
+
+<div class="two-col">
+
+  <!-- ══ LEFT: TRADITIONAL ══ -->
+  <div class="panel">
+    <div class="panel-title" style="color:#cc6666">Traditional Pipeline</div>
+    <div class="panel-sub" style="color:#664444">Fix cứng — mỗi layer là 1 script riêng</div>
+
+    <div class="trad-pipe-group">
+
+      <!-- Source -->
+      <div class="t-node t-source">
+        <div class="t-node-title" style="color:#7ec8e3">Source</div>
+        <div class="t-node-sub">CRM · Timesheet · ERP</div>
+      </div>
+
+      <!-- Conn 1: Source → Bronze -->
+      <div class="t-conn">
+        <svg width="160" height="52" viewBox="0 0 160 52">
+          <rect x="55" y="0" width="50" height="52" rx="0" fill="#2a1008" stroke="#7a4a18" stroke-width="1"/>
+          <rect x="62" y="0" width="36" height="52" fill="#1a0800"/>
+          <!-- rust streaks -->
+          <rect x="65" y="6"  width="3" height="20" rx="1" fill="#8b3a10" opacity=".5"/>
+          <rect x="74" y="14" width="2" height="15" rx="1" fill="#8b3a10" opacity=".4"/>
+          <rect x="83" y="4"  width="3" height="25" rx="1" fill="#8b3a10" opacity=".5"/>
+          <!-- flow inside -->
+          <rect class="t-pipe-fill" x="63" y="0" width="34" height="52" fill="#cd853f" opacity=".6"/>
+        </svg>
+        <div class="tip">⚠ fix cứng — script riêng biệt</div>
+      </div>
+
+      <!-- Bronze -->
+      <div class="t-node t-bronze">
+        <div class="t-node-title" style="color:#cd853f">Bronze</div>
+        <div class="t-node-sub">extract_crm.py</div>
+      </div>
+
+      <!-- Conn 2: Bronze → Silver -->
+      <div class="t-conn">
+        <svg width="160" height="52" viewBox="0 0 160 52">
+          <rect x="55" y="0" width="50" height="52" fill="#13132a" stroke="#4444aa" stroke-width="1"/>
+          <rect x="62" y="0" width="36" height="52" fill="#0a0a1a"/>
+          <rect x="65" y="8"  width="3" height="18" rx="1" fill="#4a4aaa" opacity=".4"/>
+          <rect x="74" y="16" width="2" height="14" rx="1" fill="#4a4aaa" opacity=".35"/>
+          <rect x="83" y="6"  width="3" height="22" rx="1" fill="#4a4aaa" opacity=".4"/>
+          <rect class="t-pipe-fill" x="63" y="0" width="34" height="52" fill="#8888ff" opacity=".55"/>
+        </svg>
+        <div class="tip">⚠ fix cứng — script riêng biệt</div>
+      </div>
+
+      <!-- Silver -->
+      <div class="t-node t-silver">
+        <div class="t-node-title" style="color:#a0a0e0">Silver</div>
+        <div class="t-node-sub">transform_crm.py</div>
+      </div>
+
+      <!-- Conn 3: Silver → Gold -->
+      <div class="t-conn">
+        <svg width="160" height="52" viewBox="0 0 160 52">
+          <rect x="55" y="0" width="50" height="52" fill="#1a1600" stroke="#887a00" stroke-width="1"/>
+          <rect x="62" y="0" width="36" height="52" fill="#100e00"/>
+          <rect x="65" y="5"  width="3" height="24" rx="1" fill="#8b7a00" opacity=".45"/>
+          <rect x="74" y="12" width="2" height="18" rx="1" fill="#8b7a00" opacity=".4"/>
+          <rect x="83" y="3"  width="3" height="28" rx="1" fill="#8b7a00" opacity=".45"/>
+          <rect class="t-pipe-fill" x="63" y="0" width="34" height="52" fill="#ffd700" opacity=".5"/>
+        </svg>
+        <div class="tip">⚠ fix cứng — script riêng biệt</div>
+      </div>
+
+      <!-- Gold -->
+      <div class="t-node t-gold">
+        <div class="t-node-title" style="color:#ffd700">Gold</div>
+        <div class="t-node-sub">load_gold_crm.py</div>
+      </div>
+
+    </div>
+
+    <div class="warn-badge" style="margin-top:20px">
+      <strong>3 source × 3 layer = 9 scripts</strong>
+      Di chuột vào ống để xem vấn đề.<br>
+      Thêm source mới → viết lại từ đầu.
+    </div>
+  </div>
+
+  <!-- ══ DIVIDER ══ -->
+  <div class="divider"></div>
+
+  <!-- ══ RIGHT: METADATA-DRIVEN ══ -->
+  <div class="panel">
+    <div class="panel-title" style="color:#7ec8e3">Metadata-Driven ETL</div>
+    <div class="panel-sub" style="color:#446688">1 engine tái sử dụng — kéo vào từng layer</div>
+
+    <div class="meta-scene">
+
+      <!-- Framework pipe -->
+      <div class="framework-area">
+        <div class="framework-label">Framework Engine</div>
+        <div class="pipe" id="pipe">
+          <svg width="110" height="220" viewBox="0 0 110 220" fill="none">
+            <rect x="12" y="10" width="86" height="200" rx="12" fill="#0d2030" stroke="#1a5a7a" stroke-width="1.5"/>
+            <rect x="24" y="20" width="62" height="180" rx="7" fill="#061220"/>
+            <rect x="6"  y="6"   width="98" height="22" rx="7" fill="#1a3a50" stroke="#2a7a9a" stroke-width="1"/>
+            <rect x="6"  y="192" width="98" height="22" rx="7" fill="#1a3a50" stroke="#2a7a9a" stroke-width="1"/>
+            <rect x="36" y="0"   width="38" height="10" rx="4" fill="#2aaabb"/>
+            <rect x="36" y="210" width="38" height="10" rx="4" fill="#2aaabb"/>
+            <rect x="14" y="62"  width="82" height="5"  rx="2" fill="#1a4a6a"/>
+            <rect x="14" y="108" width="82" height="5"  rx="2" fill="#1a4a6a"/>
+            <rect x="14" y="154" width="82" height="5"  rx="2" fill="#1a4a6a"/>
+            <text x="55" y="44"  text-anchor="middle" font-size="9" fill="#7ec8e3" font-family="Arial" font-weight="bold">METADATA</text>
+            <text x="55" y="56"  text-anchor="middle" font-size="9" fill="#7ec8e3" font-family="Arial" font-weight="bold">ENGINE</text>
+            <text x="55" y="84"  text-anchor="middle" font-size="9" fill="#2a8aaa" font-family="Arial">config</text>
+            <text x="55" y="97"  text-anchor="middle" font-size="9" fill="#2a8aaa" font-family="Arial">→ extract</text>
+            <text x="55" y="128" text-anchor="middle" font-size="9" fill="#2a8aaa" font-family="Arial">transform</text>
+            <text x="55" y="141" text-anchor="middle" font-size="9" fill="#2a8aaa" font-family="Arial">→ rules</text>
+            <text x="55" y="174" text-anchor="middle" font-size="9" fill="#2a8aaa" font-family="Arial">validate</text>
+            <text x="55" y="187" text-anchor="middle" font-size="9" fill="#2a8aaa" font-family="Arial">→ load</text>
+          </svg>
+          <div class="pipe-water" id="pipeWater"></div>
+        </div>
+        <div class="pipe-info">
+          <strong>1 engine duy nhất</strong>
+          Đọc metadata config<br>→ tự thích nghi với<br>từng source & layer
+        </div>
+      </div>
+
+      <!-- Layers + monitor -->
+      <div style="display:flex;align-items:center;gap:14px">
+        <div class="layers">
+
+          <!-- Source → Bronze -->
+          <div class="layer">
+            <div class="node node-source">
+              <div class="node-title" style="color:#7ec8e3">Source</div>
+              <div class="node-sub">CRM · TS · ERP</div>
+            </div>
+            <div class="slot" id="slot-0" data-layer="0">
+              <span class="slot-hint">Thả vào đây</span>
+              <div class="slot-inner">
+                <svg width="115" height="28" viewBox="0 0 115 28">
+                  <rect x="1" y="7" width="113" height="14" rx="5" fill="#061220" stroke="#1a5a7a" stroke-width="1"/>
+                  <rect x="0"   y="9" width="12" height="10" rx="3" fill="#1a4060"/>
+                  <rect x="103" y="9" width="12" height="10" rx="3" fill="#1a4060"/>
+                  <text x="57" y="17" text-anchor="middle" font-size="7" fill="#7ec8e3" font-family="Arial">extract · validate · load</text>
+                </svg>
+              </div>
+              <div class="flow">
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#00ccff,transparent)"></div>
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#00ccff,transparent)"></div>
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#00ccff,transparent)"></div>
+              </div>
+              <span class="meta-tag">metadata config ✓</span>
+            </div>
+            <div class="node node-bronze" id="node-bronze">
+              <div class="node-title" style="color:#cd853f">Bronze</div>
+              <div class="node-sub">Raw ingestion</div>
+            </div>
+          </div>
+
+          <!-- Bronze → Silver -->
+          <div class="layer">
+            <div class="node node-bronze">
+              <div class="node-title" style="color:#cd853f">Bronze</div>
+              <div class="node-sub">Raw data</div>
+            </div>
+            <div class="slot" id="slot-1" data-layer="1">
+              <span class="slot-hint">Thả vào đây</span>
+              <div class="slot-inner">
+                <svg width="115" height="28" viewBox="0 0 115 28">
+                  <rect x="1" y="7" width="113" height="14" rx="5" fill="#061220" stroke="#3a3a8a" stroke-width="1"/>
+                  <rect x="0"   y="9" width="12" height="10" rx="3" fill="#2a2a60"/>
+                  <rect x="103" y="9" width="12" height="10" rx="3" fill="#2a2a60"/>
+                  <text x="57" y="17" text-anchor="middle" font-size="7" fill="#a0a0e0" font-family="Arial">clean · dedupe · enrich</text>
+                </svg>
+              </div>
+              <div class="flow">
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#aa88ff,transparent)"></div>
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#aa88ff,transparent)"></div>
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#aa88ff,transparent)"></div>
+              </div>
+              <span class="meta-tag">metadata config ✓</span>
+            </div>
+            <div class="node node-silver" id="node-silver">
+              <div class="node-title" style="color:#a0a0e0">Silver</div>
+              <div class="node-sub">Cleaned data</div>
+            </div>
+          </div>
+
+          <!-- Silver → Gold -->
+          <div class="layer">
+            <div class="node node-silver">
+              <div class="node-title" style="color:#a0a0e0">Silver</div>
+              <div class="node-sub">Clean data</div>
+            </div>
+            <div class="slot" id="slot-2" data-layer="2">
+              <span class="slot-hint">Thả vào đây</span>
+              <div class="slot-inner">
+                <svg width="115" height="28" viewBox="0 0 115 28">
+                  <rect x="1" y="7" width="113" height="14" rx="5" fill="#061220" stroke="#7a6a00" stroke-width="1"/>
+                  <rect x="0"   y="9" width="12" height="10" rx="3" fill="#504000"/>
+                  <rect x="103" y="9" width="12" height="10" rx="3" fill="#504000"/>
+                  <text x="57" y="17" text-anchor="middle" font-size="7" fill="#ffd700" font-family="Arial">aggregate · model · serve</text>
+                </svg>
+              </div>
+              <div class="flow">
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#ffd700,transparent)"></div>
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#ffd700,transparent)"></div>
+                <div class="stream" style="background:linear-gradient(90deg,transparent,#ffd700,transparent)"></div>
+              </div>
+              <span class="meta-tag">metadata config ✓</span>
+            </div>
+            <div class="node node-gold" id="node-gold">
+              <div class="node-title" style="color:#ffd700">Gold</div>
+              <div class="node-sub">Business ready</div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Arrow + Monitor -->
+        <div class="arr-to-monitor">
+          <svg width="40" height="24" viewBox="0 0 40 24">
+            <path d="M2 12 L28 12" stroke="#1a3a4a" stroke-width="2" stroke-dasharray="4 3" id="dashArrow"/>
+            <polygon points="28,7 40,12 28,17" fill="#1a3a4a" id="arrowHead"/>
+          </svg>
+          <div style="font-size:8px;color:#1a3a4a;margin-top:4px;text-align:center;line-height:1.4">serve to<br>dashboard</div>
+          <div class="monitor-wrap" style="margin-top:10px">
+            <div class="monitor-label-sm">BI Dashboard</div>
+            <div class="monitor" id="monitor">
+              <div class="monitor-bar">
+                <div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div>
+                <span class="monitor-title-sm">live</span>
+              </div>
+              <div class="monitor-body">
+                <div class="kpi-row">
+                  <div class="kpi"><div class="kpi-val" id="kv1">--</div><div class="kpi-label">Revenue</div></div>
+                  <div class="kpi"><div class="kpi-val" id="kv2">--</div><div class="kpi-label">Users</div></div>
+                  <div class="kpi"><div class="kpi-val" id="kv3">--</div><div class="kpi-label">Orders</div></div>
+                </div>
+                <div>
+                  <div class="chart-title-sm">Monthly trend</div>
+                  <div class="bars">
+                    <div class="bar-item"><div class="bar-fill b1"></div></div>
+                    <div class="bar-item"><div class="bar-fill b2"></div></div>
+                    <div class="bar-item"><div class="bar-fill b3"></div></div>
+                    <div class="bar-item"><div class="bar-fill b4"></div></div>
+                    <div class="bar-item"><div class="bar-fill b5"></div></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="chart-title-sm">Cumulative growth</div>
+                  <svg class="line-svg" viewBox="0 0 200 30" preserveAspectRatio="none">
+                    <defs>
+                      <linearGradient id="ag" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#0af" stop-opacity=".3"/>
+                        <stop offset="100%" stop-color="#0af" stop-opacity="0"/>
+                      </linearGradient>
+                    </defs>
+                    <path class="line-area" d="M0 28 L30 22 L70 16 L110 11 L150 6 L200 2 L200 30 Z" fill="url(#ag)"/>
+                    <path class="line-path" d="M0 28 L30 22 L70 16 L110 11 L150 6 L200 2"/>
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="stand"></div>
+            <div class="stand-base"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- Bottom -->
+<div class="bottom-bar">
+  <button class="reset-btn" onclick="resetAll()">↺ Reset metadata side</button>
+</div>
+
+<div id="ghost">
+  <svg width="66" height="132" viewBox="0 0 110 220" fill="none">
+    <rect x="12" y="10" width="86" height="200" rx="12" fill="#0d2030" stroke="#0af" stroke-width="2.5"/>
+    <rect x="24" y="20" width="62" height="180" rx="7" fill="#061220"/>
+    <rect x="36" y="0"   width="38" height="10" rx="4" fill="#0af"/>
+    <rect x="36" y="210" width="38" height="10" rx="4" fill="#0af"/>
+    <text x="55" y="112" text-anchor="middle" font-size="12" fill="#0af" font-family="Arial" font-weight="bold">ENGINE</text>
+  </svg>
+</div>
+
+<script>
+const pipe      = document.getElementById('pipe');
+const ghost     = document.getElementById('ghost');
+const pipeWater = document.getElementById('pipeWater');
+const monitor   = document.getElementById('monitor');
+const dashArrow = document.getElementById('dashArrow');
+const arrowHead = document.getElementById('arrowHead');
+const slots     = document.querySelectorAll('.slot');
+let isDragging  = false;
+let filled      = [false, false, false];
+const kpiVals   = ['$2.4M', '18.2K', '4,391'];
+
+pipe.addEventListener('pointerdown', e => {
+  if (pipe.classList.contains('used')) return;
+  isDragging = true;
+  pipe.setPointerCapture(e.pointerId);
+  ghost.style.display = 'block';
+  moveGhost(e.clientX, e.clientY);
+  pipeWater.classList.add('active');
+  e.preventDefault();
+});
+
+pipe.addEventListener('pointermove', e => {
+  if (!isDragging) return;
+  moveGhost(e.clientX, e.clientY);
+  slots.forEach(s => {
+    const r = s.getBoundingClientRect();
+    const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    s.classList.toggle('hover', over && !filled[+s.dataset.layer]);
+  });
+  e.preventDefault();
+});
+
+pipe.addEventListener('pointerup', e => {
+  if (!isDragging) return;
+  isDragging = false;
+  ghost.style.display = 'none';
+  pipeWater.classList.remove('active');
+  slots.forEach(s => {
+    s.classList.remove('hover');
+    const r = s.getBoundingClientRect();
+    const over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    const idx = +s.dataset.layer;
+    if (over && !filled[idx]) activateSlot(s, idx);
+  });
+});
+
+function moveGhost(x, y) {
+  ghost.style.left = (x - 33) + 'px';
+  ghost.style.top  = (y - 66) + 'px';
+}
+
+function activateSlot(slot, idx) {
+  filled[idx] = true;
+  slot.classList.add('filled');
+  const nodes = [
+    { id: 'node-bronze', cls: 'lit-bronze' },
+    { id: 'node-silver', cls: 'lit-silver' },
+    { id: 'node-gold',   cls: 'lit-gold'   },
+  ];
+  setTimeout(() => {
+    document.getElementById(nodes[idx].id).classList.add(nodes[idx].cls);
+  }, 350);
+  if (idx === 2) {
+    setTimeout(() => {
+      monitor.classList.add('lit');
+      dashArrow.setAttribute('stroke', '#0af');
+      arrowHead.setAttribute('fill', '#0af');
+      kpiVals.forEach((v, i) => {
+        setTimeout(() => document.getElementById('kv' + (i+1)).textContent = v, 200 + i * 250);
+      });
+    }, 600);
+  }
+  if (filled.every(Boolean)) {
+    pipe.classList.add('used');
+    pipeWater.classList.add('active');
+  }
+}
+
+function resetAll() {
+  filled = [false, false, false];
+  slots.forEach(s => { s.classList.remove('filled', 'hover'); });
+  ['node-bronze','node-silver','node-gold'].forEach(id => {
+    document.getElementById(id).classList.remove('lit-bronze','lit-silver','lit-gold');
+  });
+  monitor.classList.remove('lit');
+  dashArrow.setAttribute('stroke', '#1a3a4a');
+  arrowHead.setAttribute('fill', '#1a3a4a');
+  ['kv1','kv2','kv3'].forEach(id => document.getElementById(id).textContent = '--');
+  pipe.classList.remove('used');
+  pipeWater.classList.remove('active');
+}
+</script>
+</body>
+</html>
